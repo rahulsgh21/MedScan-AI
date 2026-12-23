@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import FileUploadView from './components/FileUploadView';
 import DashboardView from './components/DashboardView';
 import { Shield } from 'lucide-react';
-import { apiUrl } from './config';
+import { healthCheck } from './api/client';
 
 export default function App() {
   const [reportData, setReportData] = useState(null);
@@ -11,8 +11,8 @@ export default function App() {
   useEffect(() => {
     const checkHealth = async () => {
       try {
-        const res = await fetch(apiUrl('/health'), { signal: AbortSignal.timeout(3000) });
-        setBackendUp(res.ok);
+        await healthCheck({ timeoutMs: 3000 });
+        setBackendUp(true);
       } catch {
         setBackendUp(false);
       }
@@ -62,7 +62,7 @@ export default function App() {
         {!reportData ? (
           <FileUploadView onUploadComplete={(data) => setReportData(data)} />
         ) : (
-          <DashboardView reportData={reportData} onReset={() => setReportData(null)} />
+          <DashboardView reportData={reportData} onReset={() => setReportData(null)} backendUp={backendUp} />
         )}
       </main>
       
