@@ -59,7 +59,10 @@ export default function App() {
 
       <main>
         {!reportData ? (
-          <FileUploadView onUploadComplete={(data) => setReportData(data)} />
+          <FileUploadView
+            onUploadComplete={(data) => setReportData(data)}
+            backendUp={backendUp}
+          />
         ) : (
           <DashboardView reportData={reportData} onReset={() => setReportData(null)} />
         )}

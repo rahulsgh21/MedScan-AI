@@ -1,11 +1,8 @@
 from fastapi import APIRouter, UploadFile, File, HTTPException, status, Depends
 from pydantic import BaseModel
-from typing import Any, List
-import json
-from typing import Any
+from typing import List
 import tempfile
 import os
-import shutil
 from pathlib import Path
 
 from app.services.pdf_extractor import PDFExtractor
@@ -13,6 +10,7 @@ from app.services.report_parser import ReportParser
 from app.services.report_analyzer import ReportAnalyzer
 from app.schemas.lab_report import LabReport
 from app.schemas.analysis import SummaryAnalysis
+from app.core.config import settings
 from app.core.db import get_db
 from app.core.db_models import PatientReport
 from sqlalchemy.orm import Session
@@ -26,6 +24,9 @@ router = APIRouter()
 pdf_extractor = PDFExtractor()
 report_parser = ReportParser()
 report_analyzer = ReportAnalyzer()
+
+PDF_MAGIC = b"%PDF"
+CHUNK_SIZE = 1024 * 1024  # 1 MB
 
 
 class AnalysisResponse(BaseModel):
@@ -44,6 +45,40 @@ class ReportHistoryItem(BaseModel):
     class Config:
         from_attributes = True
 
+
+async def _save_upload_with_limits(file: UploadFile, dest: Path) -> None:
+    """Stream upload to disk, enforcing max size and basic PDF magic-byte check."""
+    max_bytes = settings.max_upload_size_mb * 1024 * 1024
+    total = 0
+    header_checked = False
+
+    with dest.open("wb") as out:
+        while True:
+            chunk = await file.read(CHUNK_SIZE)
+            if not chunk:
+                break
+            if not header_checked:
+                if not chunk.startswith(PDF_MAGIC):
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Invalid file content. Only PDF files are supported.",
+                    )
+                header_checked = True
+            total += len(chunk)
+            if total > max_bytes:
+                raise HTTPException(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    detail=f"File exceeds the {settings.max_upload_size_mb}MB upload limit.",
+                )
+            out.write(chunk)
+
+    if total == 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded file is empty.",
+        )
+
+
 @router.post("/reports/upload", response_model=AnalysisResponse, status_code=status.HTTP_200_OK)
 async def upload_and_analyze_report(file: UploadFile = File(...), db: Session = Depends(get_db)):
     """
@@ -55,17 +90,18 @@ async def upload_and_analyze_report(file: UploadFile = File(...), db: Session = 
     """
     logger.info(f"Received file upload: {file.filename}")
     
-    if not file.filename.lower().endswith(".pdf"):
+    if not file.filename or not file.filename.lower().endswith(".pdf"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid file type. Only PDF files are supported."
         )
 
-    # Save uploaded file to a temporary location
+    tmp_path: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp_file:
-            shutil.copyfileobj(file.file, tmp_file)
             tmp_path = Path(tmp_file.name)
+
+        await _save_upload_with_limits(file, tmp_path)
             
         logger.debug(f"Saved uploaded file to temp path: {tmp_path}")
         
@@ -108,6 +144,8 @@ async def upload_and_analyze_report(file: UploadFile = File(...), db: Session = 
             analysis=analysis
         )
         
+    except HTTPException:
+        raise
     except ValueError as ve:
         error_msg = str(ve)
         logger.error(f"Validation error during processing: {ve}")
@@ -144,7 +182,7 @@ async def upload_and_analyze_report(file: UploadFile = File(...), db: Session = 
         )
     finally:
         # Clean up temp file
-        if 'tmp_path' in locals() and tmp_path.exists():
+        if tmp_path is not None and tmp_path.exists():
             try:
                 os.remove(tmp_path)
                 logger.debug(f"Deleted temp file: {tmp_path}")
