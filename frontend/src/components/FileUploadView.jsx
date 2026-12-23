@@ -9,7 +9,25 @@ const PROGRESS_STEPS = [
   { label: 'Generating AI Analysis...', icon: Zap },
 ];
 
-export default function FileUploadView({ onUploadComplete }) {
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10MB — keep in sync with backend MAX_UPLOAD_SIZE_MB
+
+function formatRejectError(fileRejections) {
+  const rejection = fileRejections[0];
+  if (!rejection) return 'File was rejected.';
+  const code = rejection.errors?.[0]?.code;
+  if (code === 'file-too-large') {
+    return 'File is too large. Maximum size is 10MB.';
+  }
+  if (code === 'file-invalid-type') {
+    return 'Invalid file type. Only PDF files are supported.';
+  }
+  if (code === 'too-many-files') {
+    return 'Please upload one PDF at a time.';
+  }
+  return rejection.errors?.[0]?.message || 'File was rejected.';
+}
+
+export default function FileUploadView({ onUploadComplete, backendUp = true }) {
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState(null);
   const [progressStep, setProgressStep] = useState(0);
@@ -29,6 +47,11 @@ export default function FileUploadView({ onUploadComplete }) {
   const onDrop = useCallback(async (acceptedFiles) => {
     const file = acceptedFiles[0];
     if (!file) return;
+
+    if (!backendUp) {
+      setError('Backend is offline. Start the API server and try again.');
+      return;
+    }
     
     setIsUploading(true);
     setError(null);
@@ -54,12 +77,21 @@ export default function FileUploadView({ onUploadComplete }) {
       setError(err.message || 'An unexpected error occurred during upload.');
       setIsUploading(false);
     }
-  }, [onUploadComplete]);
+  }, [onUploadComplete, backendUp]);
+
+  const onDropRejected = useCallback((fileRejections) => {
+    setError(formatRejectError(fileRejections));
+  }, []);
+
+  const dropDisabled = isUploading || !backendUp;
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({ 
     onDrop,
+    onDropRejected,
     accept: { 'application/pdf': ['.pdf'] },
-    maxFiles: 1
+    maxFiles: 1,
+    maxSize: MAX_UPLOAD_BYTES,
+    disabled: dropDisabled,
   });
 
   return (
@@ -89,10 +121,18 @@ export default function FileUploadView({ onUploadComplete }) {
             </div>
           )}
 
+          {!backendUp && !error && (
+            <div style={{ background: 'rgba(220, 38, 38, 0.08)', border: '1px solid rgba(220, 38, 38, 0.2)', padding: '14px 18px', borderRadius: '10px', color: '#DC2626', marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '12px', fontSize: '0.9rem' }}>
+              <AlertCircle size={18} />
+              <span>Backend is offline. Upload is disabled until the API is reachable.</span>
+            </div>
+          )}
+
           <div 
             {...getRootProps()} 
             className={`dropzone ${isDragActive ? 'active' : ''}`}
-            style={{ pointerEvents: isUploading ? 'none' : 'auto', opacity: isUploading ? 0.4 : 1 }}
+            style={{ pointerEvents: dropDisabled ? 'none' : 'auto', opacity: dropDisabled ? 0.4 : 1 }}
+            aria-disabled={dropDisabled}
           >
             <input {...getInputProps()} />
             <div className="dropzone-icon">
@@ -106,7 +146,7 @@ export default function FileUploadView({ onUploadComplete }) {
               Supported format: PDF only. Maximum size: 10MB
             </p>
             
-            <button className="btn-primary" type="button" disabled={isUploading}>
+            <button className="btn-primary" type="button" disabled={dropDisabled}>
               Browse Files
             </button>
           </div>
