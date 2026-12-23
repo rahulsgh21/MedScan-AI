@@ -1,6 +1,7 @@
 import React, { useCallback, useState, useEffect } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { UploadCloud, FileText, CheckCircle, AlertCircle, Shield, Brain, Lock, Zap } from 'lucide-react';
+import { apiUrl } from '../config';
 
 const PROGRESS_STEPS = [
   { label: 'Extracting text from PDF...', icon: FileText },
@@ -37,7 +38,7 @@ export default function FileUploadView({ onUploadComplete }) {
     formData.append('file', file);
     
     try {
-      const response = await fetch('http://localhost:8000/api/v1/reports/upload', {
+      const response = await fetch(apiUrl('/api/v1/reports/upload'), {
         method: 'POST',
         body: formData,
       });
