@@ -51,3 +51,6 @@ desktop.ini
 # ======================== Misc ========================
 *.csv
 uploads/
+
+# Local git worktrees
+.worktrees/

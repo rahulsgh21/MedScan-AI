@@ -47,7 +47,8 @@ class Settings(BaseSettings):
     app_version: str = "0.1.0"
 
     # ── Database ────────────────────────────────────────────────
-    database_url: str = "sqlite+aiosqlite:///./medscan.db"
+    # Sync SQLite URL — must match SQLAlchemy create_engine in app/core/db.py
+    database_url: str = "sqlite:///./medscan.db"
 
     # ── Paths ───────────────────────────────────────────────────
     @property
