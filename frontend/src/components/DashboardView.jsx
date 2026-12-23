@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { Activity, ShieldAlert, HeartPulse, User, Calendar, Send, AlertCircle, TrendingUp, TrendingDown, Beaker, MessageCircle } from 'lucide-react';
-import { apiUrl } from '../config';
+import { chatAboutReport } from '../api/client';
 
 const getStatusColor = (status) => {
   switch(status) {
@@ -65,7 +65,7 @@ function AnimatedCount({ value, duration = 1000 }) {
   return <span>{display}</span>;
 }
 
-export default function DashboardView({ reportData, onReset }) {
+export default function DashboardView({ reportData, onReset, backendUp = true }) {
   const { lab_report: labReport, analysis, id: reportId } = reportData;
   const [chatMessage, setChatMessage] = useState('');
   const [chatHistory, setChatHistory] = useState([
@@ -74,9 +74,10 @@ export default function DashboardView({ reportData, onReset }) {
   const [isTyping, setIsTyping] = useState(false);
   const chatEndRef = useRef(null);
 
-  const abnormalTests = analysis.abnormal_findings || [];
-  const normalTests = labReport.test_results.filter(t => t.status === 'Normal');
-  const totalTests = labReport.test_results.length;
+  const abnormalTests = analysis?.abnormal_findings || [];
+  const normalTests = (labReport?.test_results || []).filter(t => t.status === 'Normal');
+  const totalTests = labReport?.test_results?.length || 0;
+  const chatDisabled = isTyping || !backendUp || reportId == null;
 
   // Auto-scroll chat
   useEffect(() => {
@@ -85,7 +86,7 @@ export default function DashboardView({ reportData, onReset }) {
 
   const handleChatSubmit = async (e) => {
     e.preventDefault();
-    if (!chatMessage.trim()) return;
+    if (!chatMessage.trim() || chatDisabled) return;
 
     const userMsg = chatMessage;
     setChatMessage('');
@@ -93,16 +94,17 @@ export default function DashboardView({ reportData, onReset }) {
     setIsTyping(true);
 
     try {
-      const response = await fetch(apiUrl('/api/v1/chat'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ report_id: reportId, message: userMsg, history: chatHistory })
+      const data = await chatAboutReport({
+        reportId,
+        message: userMsg,
+        history: chatHistory,
       });
-      
-      const data = await response.json();
       setChatHistory(prev => [...prev, { role: 'assistant', content: data.response }]);
     } catch (err) {
-      setChatHistory(prev => [...prev, { role: 'assistant', content: "Sorry, I couldn't reach the server. Please try again." }]);
+      const fallback = err?.message
+        ? `Sorry — ${err.message}`
+        : "Sorry, I couldn't reach the server. Please try again.";
+      setChatHistory(prev => [...prev, { role: 'assistant', content: fallback }]);
     } finally {
       setIsTyping(false);
     }
@@ -228,11 +230,11 @@ export default function DashboardView({ reportData, onReset }) {
                 type="text" 
                 value={chatMessage}
                 onChange={e => setChatMessage(e.target.value)}
-                placeholder="Ask about this report..." 
-                disabled={isTyping}
+                placeholder={backendUp ? "Ask about this report..." : "Backend offline — chat unavailable"}
+                disabled={chatDisabled}
                 className="chat-input"
               />
-              <button type="submit" disabled={isTyping || !chatMessage.trim()} className="chat-send-btn">
+              <button type="submit" disabled={chatDisabled || !chatMessage.trim()} className="chat-send-btn">
                 <Send size={16} color="white" />
               </button>
             </form>
