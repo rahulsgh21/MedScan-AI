@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { Activity, ShieldAlert, HeartPulse, User, Calendar, Send, AlertCircle, TrendingUp, TrendingDown, Beaker, MessageCircle } from 'lucide-react';
+import { apiUrl } from '../config';
 
 const getStatusColor = (status) => {
   switch(status) {
@@ -92,7 +93,7 @@ export default function DashboardView({ reportData, onReset }) {
     setIsTyping(true);
 
     try {
-      const response = await fetch('http://localhost:8000/api/v1/chat', {
+      const response = await fetch(apiUrl('/api/v1/chat'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ report_id: reportId, message: userMsg, history: chatHistory })

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import FileUploadView from './components/FileUploadView';
 import DashboardView from './components/DashboardView';
 import { Shield } from 'lucide-react';
+import { apiUrl } from './config';
 
 export default function App() {
   const [reportData, setReportData] = useState(null);
@@ -10,7 +11,7 @@ export default function App() {
   useEffect(() => {
     const checkHealth = async () => {
       try {
-        const res = await fetch('http://localhost:8000/health', { signal: AbortSignal.timeout(3000) });
+        const res = await fetch(apiUrl('/health'), { signal: AbortSignal.timeout(3000) });
         setBackendUp(res.ok);
       } catch {
         setBackendUp(false);
