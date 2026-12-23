@@ -1,8 +1,10 @@
 from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 
-# Use standard sync sqlite for simplicity
-SQLALCHEMY_DATABASE_URL = "sqlite:///./medscan.db"
+from app.core.config import settings
+
+# Prefer settings.database_url (env-overridable); keep sync SQLite for SQLAlchemy Session
+SQLALCHEMY_DATABASE_URL = settings.database_url
 
 engine = create_engine(
     SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False}
